@@ -1,0 +1,888 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta http-equiv="Content-Style-Type" content="text/css">
+  <title></title>
+  <meta name="Generator" content="Cocoa HTML Writer">
+  <meta name="CocoaVersion" content="2487.7">
+  <style type="text/css">
+    p.p1 {margin: 0.0px 0.0px 0.0px 0.0px; font: 12.0px Helvetica}
+    p.p2 {margin: 0.0px 0.0px 0.0px 0.0px; font: 12.0px Helvetica; min-height: 14.0px}
+  </style>
+</head>
+<body>
+<p class="p1">import React, { useCallback, useEffect, useRef, useState } from "react";</p>
+<p class="p2"><br></p>
+<p class="p1">const PRIMARY = "#00274C";</p>
+<p class="p1">const SECONDARY = "#FFCB05";</p>
+<p class="p1">const GROUND_GRAY = "#888888";</p>
+<p class="p1">const RAIL_COLOR = "#444444";</p>
+<p class="p1">const TIE_COLOR = "#5a3e1b";</p>
+<p class="p1">const MAGNET_COLOR = "#ff0000";</p>
+<p class="p1">const PELLET_COLOR = "#B7410E";</p>
+<p class="p1">const PELLET_DARK = "#5a2c0b";</p>
+<p class="p1">const PELLET_GLOW = "#8B4513";</p>
+<p class="p1">const SPARK_COLOR = "#ff9f1c";</p>
+<p class="p1">const SOUND_STORAGE_KEY = "minerJumpSoundEnabled";</p>
+<p class="p1">const CANVAS_WIDTH = 720;</p>
+<p class="p1">const CANVAS_HEIGHT = 405;</p>
+<p class="p1">const GROUND_Y = CANVAS_HEIGHT - 62;</p>
+<p class="p1">const PELLET_POINTS = 50;</p>
+<p class="p1">const MAGNET_DURATION = 420;</p>
+<p class="p1">const MAGNET_RADIUS = 150;</p>
+<p class="p1">const JUMP_VELOCITY = -15.75;</p>
+<p class="p1">const OBSTACLE_WIDTH = 45;</p>
+<p class="p1">const OBSTACLE_MIN_HEIGHT = 50;</p>
+<p class="p1">const OBSTACLE_MAX_EXTRA_HEIGHT = 70;</p>
+<p class="p1">const SPEED_RAMP_RATE = 0.0009;</p>
+<p class="p1">const MAX_SPEED_MULTIPLIER = 1.9;</p>
+<p class="p2"><br></p>
+<p class="p1">function rectsOverlap(a, b) {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>return (</p>
+<p class="p1"><span class="Apple-converted-space">    </span>a.x &lt; b.x + b.width &amp;&amp;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>a.x + a.width &gt; b.x &amp;&amp;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>a.y &lt; b.y + b.height &amp;&amp;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>a.y + a.height &gt; b.y</p>
+<p class="p1"><span class="Apple-converted-space">  </span>);</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function roundRectPath(ctx, x, y, width, height, radius) {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const r = Math.min(radius, width / 2, height / 2);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">  </span>ctx.moveTo(x + r, y);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>ctx.lineTo(x + width - r, y);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>ctx.quadraticCurveTo(x + width, y, x + width, y + r);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>ctx.lineTo(x + width, y + height - r);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>ctx.lineTo(x + r, y + height);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>ctx.quadraticCurveTo(x, y + height, x, y + height - r);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>ctx.lineTo(x, y + r);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>ctx.quadraticCurveTo(x, y, x + r, y);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>ctx.closePath();</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function createInitialState(highScore = 0) {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>return {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>player: { x: 82, y: GROUND_Y - 96, size: 96, velocityY: 0, grounded: true },</p>
+<p class="p1"><span class="Apple-converted-space">    </span>obstacles: [],</p>
+<p class="p1"><span class="Apple-converted-space">    </span>pellets: [],</p>
+<p class="p1"><span class="Apple-converted-space">    </span>magnets: [],</p>
+<p class="p1"><span class="Apple-converted-space">    </span>sparks: [],</p>
+<p class="p1"><span class="Apple-converted-space">    </span>magnetTimer: 0,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>score: 0,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>highScore,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>frame: 0,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>gameOver: false,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>started: false,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>showStartScreen: true,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>collectedText: null,</p>
+<p class="p1"><span class="Apple-converted-space">  </span>};</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function getSpeedMultiplier(score) {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>return Math.min(MAX_SPEED_MULTIPLIER, 1 + score * SPEED_RAMP_RATE);</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function createObstacle(score, randomValue = Math.random()) {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const height = OBSTACLE_MIN_HEIGHT + randomValue * OBSTACLE_MAX_EXTRA_HEIGHT;</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const speedMultiplier = getSpeedMultiplier(score);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>return {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>x: CANVAS_WIDTH + 20,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>y: GROUND_Y - height,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>width: OBSTACLE_WIDTH,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>height,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>speed: (5.5 + Math.min(score / 700, 3)) * speedMultiplier,</p>
+<p class="p1"><span class="Apple-converted-space">  </span>};</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function createSparks(x, y, count) {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>return Array.from({ length: count }, () =&gt; ({</p>
+<p class="p1"><span class="Apple-converted-space">    </span>x,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>y,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>vx: (Math.random() - 0.5) * 6,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>vy: (Math.random() - 0.5) * 6,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>life: 20 + Math.random() * 10,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>maxLife: 30,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>size: 2 + Math.random() * 2,</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}));</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function getPlayerHitbox(player) {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>return {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>x: player.x + 22,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>y: player.y + 18,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>width: player.size - 44,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>height: player.size - 26,</p>
+<p class="p1"><span class="Apple-converted-space">  </span>};</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function getPelletHitbox(pellet) {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>return {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>x: pellet.x - pellet.size,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>y: pellet.y - pellet.size * 0.6,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>width: pellet.size * 2,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>height: pellet.size * 1.9,</p>
+<p class="p1"><span class="Apple-converted-space">  </span>};</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function getMagnetHitbox(magnet) {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>return {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>x: magnet.x - magnet.size,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>y: magnet.y - magnet.size,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>width: magnet.size * 2,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>height: magnet.size * 2,</p>
+<p class="p1"><span class="Apple-converted-space">  </span>};</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function collectPellets(pellets, playerHitbox, playerCenter = null, magnetActive = false) {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>let collected = 0;</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const remaining = pellets.filter((pellet) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>const pelletBox = getPelletHitbox(pellet);</p>
+<p class="p1"><span class="Apple-converted-space">    </span>const directHit = rectsOverlap(playerHitbox, pelletBox);</p>
+<p class="p1"><span class="Apple-converted-space">    </span>const magnetHit =</p>
+<p class="p1"><span class="Apple-converted-space">      </span>magnetActive &amp;&amp;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>playerCenter &amp;&amp;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>Math.hypot(pellet.x - playerCenter.x, pellet.y - playerCenter.y) &lt;= MAGNET_RADIUS;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>if (directHit || magnetHit) collected += 1;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>return !(directHit || magnetHit);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>});</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>return { remaining, collected };</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function getStoredHighScore() {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>try {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>return Number(window.localStorage.getItem("minerHighScore") || 0);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>} catch {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>return 0;</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function setStoredHighScore(score) {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>try {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>window.localStorage.setItem("minerHighScore", String(score));</p>
+<p class="p1"><span class="Apple-converted-space">  </span>} catch {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>// Storage can be unavailable in some preview/sandbox environments.</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function getStoredSoundEnabled() {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>try {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>return window.localStorage.getItem(SOUND_STORAGE_KEY) !== "false";</p>
+<p class="p1"><span class="Apple-converted-space">  </span>} catch {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>return true;</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function setStoredSoundEnabled(enabled) {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>try {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>window.localStorage.setItem(SOUND_STORAGE_KEY, String(enabled));</p>
+<p class="p1"><span class="Apple-converted-space">  </span>} catch {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>// Storage can be unavailable in some preview/sandbox environments.</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function makeBeep(audioContext, frequency, duration, type = "square", volume = 0.05) {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>if (!audioContext) return;</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const oscillator = audioContext.createOscillator();</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const gain = audioContext.createGain();</p>
+<p class="p1"><span class="Apple-converted-space">  </span>oscillator.type = type;</p>
+<p class="p1"><span class="Apple-converted-space">  </span>oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>gain.gain.setValueAtTime(volume, audioContext.currentTime);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>oscillator.connect(gain);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>gain.connect(audioContext.destination);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>oscillator.start();</p>
+<p class="p1"><span class="Apple-converted-space">  </span>oscillator.stop(audioContext.currentTime + duration);</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">function runGameTests() {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(</p>
+<p class="p1"><span class="Apple-converted-space">    </span>rectsOverlap({ x: 0, y: 0, width: 10, height: 10 }, { x: 5, y: 5, width: 10, height: 10 }) === true,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>"Expected overlapping rectangles to collide"</p>
+<p class="p1"><span class="Apple-converted-space">  </span>);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(</p>
+<p class="p1"><span class="Apple-converted-space">    </span>rectsOverlap({ x: 0, y: 0, width: 10, height: 10 }, { x: 20, y: 20, width: 10, height: 10 }) === false,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>"Expected separated rectangles not to collide"</p>
+<p class="p1"><span class="Apple-converted-space">  </span>);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(</p>
+<p class="p1"><span class="Apple-converted-space">    </span>rectsOverlap({ x: 0, y: 0, width: 10, height: 10 }, { x: 10, y: 0, width: 10, height: 10 }) === false,</p>
+<p class="p1"><span class="Apple-converted-space">    </span>"Expected edge-touching rectangles not to collide"</p>
+<p class="p1"><span class="Apple-converted-space">  </span>);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const state = createInitialState(5);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(state.highScore === 5, "Expected initial state to preserve high score");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(state.player.grounded === true, "Expected miner to start grounded");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(state.magnets.length === 0, "Expected no magnets on reset");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(state.magnetTimer === 0, "Expected magnet timer to start at 0");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(state.showStartScreen === true, "Expected start screen to show on reset");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(state.pellets.length === 0, "Expected no pellets on reset");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(state.sparks.length === 0, "Expected no sparks on reset");</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const hitbox = getPlayerHitbox(state.player);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(hitbox.width &gt; 0 &amp;&amp; hitbox.height &gt; 0, "Expected player hitbox to have positive dimensions");</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const obstacle = createObstacle(0, 0);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(obstacle.width === 45, "Expected wider jump rock width to be 45");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(obstacle.height === 50, "Expected smaller jump rock minimum height to be 50");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(obstacle.y === GROUND_Y - 50, "Expected obstacle to sit on the ground");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(GROUND_GRAY === "#888888", "Expected the bottom ground color to be gray");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(RAIL_COLOR === "#444444", "Expected railroad rails to use dark gray");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(TIE_COLOR === "#5a3e1b", "Expected railroad ties to use brown");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(MAGNET_COLOR === "#ff0000", "Expected magnets to be red");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(PELLET_COLOR === "#B7410E", "Expected pellets to use rust color");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(PELLET_POINTS === 50, "Expected each pellet to award 50 points");</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const magnetBox = getMagnetHitbox({ x: 100, y: 100, size: 18 });</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(magnetBox.width === 36 &amp;&amp; magnetBox.height === 36, "Expected magnet hitbox to match magnet size");</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const pelletState = createInitialState(0);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>pelletState.player = { x: 50, y: 50, size: 50, velocityY: 0, grounded: true };</p>
+<p class="p1"><span class="Apple-converted-space">  </span>pelletState.pellets = [{ x: 60, y: 50, size: 10, speed: 0 }];</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const result = collectPellets(pelletState.pellets, getPlayerHitbox(pelletState.player));</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(result.collected === 1, "Expected player to collect pellet when overlapping");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(result.remaining.length === 0, "Expected collected pellet to be removed");</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const magnetResult = collectPellets(</p>
+<p class="p1"><span class="Apple-converted-space">    </span>[{ x: 165, y: 75, size: 10, speed: 0 }],</p>
+<p class="p1"><span class="Apple-converted-space">    </span>getPlayerHitbox(pelletState.player),</p>
+<p class="p1"><span class="Apple-converted-space">    </span>{ x: 75, y: 75 },</p>
+<p class="p1"><span class="Apple-converted-space">    </span>true</p>
+<p class="p1"><span class="Apple-converted-space">  </span>);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(magnetResult.collected === 1, "Expected magnet to collect nearby pellet");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(JUMP_VELOCITY === -15.75, "Expected reduced jump velocity to be -15.75");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(getSpeedMultiplier(0) === 1, "Expected speed multiplier to start at 1");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(getSpeedMultiplier(2000) &gt; getSpeedMultiplier(500), "Expected speed multiplier to increase with score");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(getSpeedMultiplier(999999) === MAX_SPEED_MULTIPLIER, "Expected speed multiplier to cap at max");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(typeof getStoredSoundEnabled === "function", "Expected sound preference getter to exist");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(typeof setStoredSoundEnabled === "function", "Expected sound preference setter to exist");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(typeof makeBeep === "function", "Expected sound effect helper to exist");</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const sparks = createSparks(10, 20, 6);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(sparks.length === 6, "Expected createSparks to create requested spark count");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>console.assert(sparks.every((spark) =&gt; spark.life &gt; 0), "Expected sparks to start alive");</p>
+<p class="p1">}</p>
+<p class="p2"><br></p>
+<p class="p1">runGameTests();</p>
+<p class="p2"><br></p>
+<p class="p1">export default function MinerGame() {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const canvasRef = useRef(null);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const stateRef = useRef(createInitialState());</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const animationRef = useRef(null);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const audioContextRef = useRef(null);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const soundEnabledRef = useRef(getStoredSoundEnabled());</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [soundEnabled, setSoundEnabled] = useState(getStoredSoundEnabled());</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [uiState, setUiState] = useState({ score: 0, highScore: 0, gameOver: false, started: false });</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const syncUi = useCallback(() =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>const s = stateRef.current;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>setUiState({ score: s.score, highScore: s.highScore, gameOver: s.gameOver, started: s.started });</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}, []);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const getAudioContext = useCallback(() =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>if (typeof window === "undefined") return null;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>if (!audioContextRef.current) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const AudioContextClass = window.AudioContext || window.webkitAudioContext;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (!AudioContextClass) return null;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>audioContextRef.current = new AudioContextClass();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p1"><span class="Apple-converted-space">    </span>if (audioContextRef.current.state === "suspended") {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>audioContextRef.current.resume();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p1"><span class="Apple-converted-space">    </span>return audioContextRef.current;</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}, []);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const playSound = useCallback(</p>
+<p class="p1"><span class="Apple-converted-space">    </span>(name) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (!soundEnabledRef.current) return;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const audio = getAudioContext();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (!audio) return;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (name === "jump") makeBeep(audio, 330, 0.08, "square", 0.035);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (name === "pellet") {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>makeBeep(audio, 660, 0.07, "triangle", 0.045);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>window.setTimeout(() =&gt; makeBeep(audio, 880, 0.06, "triangle", 0.035), 45);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (name === "magnet") makeBeep(audio, 220, 0.18, "sawtooth", 0.04);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (name === "crash") makeBeep(audio, 110, 0.22, "sawtooth", 0.055);</p>
+<p class="p1"><span class="Apple-converted-space">    </span>},</p>
+<p class="p1"><span class="Apple-converted-space">    </span>[getAudioContext]</p>
+<p class="p1"><span class="Apple-converted-space">  </span>);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const restartGame = useCallback(() =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>stateRef.current = createInitialState(getStoredHighScore());</p>
+<p class="p1"><span class="Apple-converted-space">    </span>syncUi();</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}, [syncUi]);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const toggleSound = useCallback(() =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>setSoundEnabled((current) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const next = !current;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>soundEnabledRef.current = next;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>setStoredSoundEnabled(next);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (next) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>const audio = getAudioContext();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>makeBeep(audio, 520, 0.08, "triangle", 0.035);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p1"><span class="Apple-converted-space">      </span>return next;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>});</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}, [getAudioContext]);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const jump = useCallback(() =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>const s = stateRef.current;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>if (s.gameOver) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>restartGame();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>return;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p1"><span class="Apple-converted-space">    </span>if (s.showStartScreen) s.showStartScreen = false;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>s.started = true;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>if (s.player.grounded) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.player.velocityY = JUMP_VELOCITY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.player.grounded = false;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>playSound("jump");</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p1"><span class="Apple-converted-space">    </span>syncUi();</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}, [playSound, restartGame, syncUi]);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>useEffect(() =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>restartGame();</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}, [restartGame]);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>useEffect(() =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>const handleKeyDown = (event) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (["Space", "ArrowUp", "KeyW"].includes(event.code)) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>event.preventDefault();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>jump();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p1"><span class="Apple-converted-space">    </span>};</p>
+<p class="p1"><span class="Apple-converted-space">    </span>window.addEventListener("keydown", handleKeyDown);</p>
+<p class="p1"><span class="Apple-converted-space">    </span>return () =&gt; window.removeEventListener("keydown", handleKeyDown);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}, [jump]);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>useEffect(() =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>const canvas = canvasRef.current;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>if (!canvas) return undefined;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>const ctx = canvas.getContext("2d");</p>
+<p class="p1"><span class="Apple-converted-space">    </span>if (!ctx) return undefined;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function spawnObstacle(s) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.obstacles.push(createObstacle(s.score));</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function spawnPellet(s) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.pellets.push({ x: CANVAS_WIDTH + 20, y: 118 + Math.random() * 145, size: 13, speed: 4 });</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function spawnMagnet(s) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.magnets.push({ x: CANVAS_WIDTH + 20, y: 105 + Math.random() * 150, size: 18, speed: 4.4 });</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function update() {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const s = stateRef.current;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.frame += 1;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (!s.started || s.gameOver) return;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.score += 1;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.player.velocityY += 0.72;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.player.y += s.player.velocityY;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (s.player.y + s.player.size &gt;= GROUND_Y) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>s.player.y = GROUND_Y - s.player.size;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>s.player.velocityY = 0;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>s.player.grounded = true;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (s.frame % 92 === 0) spawnObstacle(s);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (s.frame % 70 === 0) spawnPellet(s);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (s.frame % 460 === 0) spawnMagnet(s);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.obstacles = s.obstacles.map((o) =&gt; ({ ...o, x: o.x - o.speed })).filter((o) =&gt; o.x + o.width &gt; -10);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const speedMultiplier = getSpeedMultiplier(s.score);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.pellets = s.pellets.map((p) =&gt; ({ ...p, x: p.x - p.speed * speedMultiplier })).filter((p) =&gt; p.x &gt; -30);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.magnets = s.magnets.map((m) =&gt; ({ ...m, x: m.x - m.speed * speedMultiplier })).filter((m) =&gt; m.x &gt; -40);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>const hitbox = getPlayerHitbox(s.player);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const hitRock = s.obstacles.some((o) =&gt; rectsOverlap(hitbox, o));</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (hitRock &amp;&amp; !s.gameOver) playSound("crash");</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.gameOver = hitRock;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const playerCenter = { x: s.player.x + s.player.size / 2, y: s.player.y + s.player.size / 2 };</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.magnets = s.magnets.filter((m) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>const hit = rectsOverlap(hitbox, getMagnetHitbox(m));</p>
+<p class="p1"><span class="Apple-converted-space">        </span>if (hit) {</p>
+<p class="p1"><span class="Apple-converted-space">          </span>s.magnetTimer = MAGNET_DURATION;</p>
+<p class="p1"><span class="Apple-converted-space">          </span>playSound("magnet");</p>
+<p class="p1"><span class="Apple-converted-space">        </span>}</p>
+<p class="p1"><span class="Apple-converted-space">        </span>return !hit;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>});</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (s.magnetTimer &gt; 0) s.magnetTimer -= 1;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>const pelletResult = collectPellets(s.pellets, hitbox, playerCenter, s.magnetTimer &gt; 0);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.pellets = pelletResult.remaining;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (pelletResult.collected &gt; 0) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>s.score += pelletResult.collected * PELLET_POINTS;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>s.collectedText = {</p>
+<p class="p1"><span class="Apple-converted-space">          </span>text: `+${pelletResult.collected * PELLET_POINTS}`,</p>
+<p class="p1"><span class="Apple-converted-space">          </span>x: s.player.x + 42,</p>
+<p class="p1"><span class="Apple-converted-space">          </span>y: s.player.y - 8,</p>
+<p class="p1"><span class="Apple-converted-space">          </span>life: 36,</p>
+<p class="p1"><span class="Apple-converted-space">        </span>};</p>
+<p class="p1"><span class="Apple-converted-space">        </span>s.sparks.push(...createSparks(playerCenter.x, playerCenter.y, pelletResult.collected * 8));</p>
+<p class="p1"><span class="Apple-converted-space">        </span>playSound("pellet");</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (s.collectedText) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>s.collectedText.y -= 0.8;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>s.collectedText.life -= 1;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>if (s.collectedText.life &lt;= 0) s.collectedText = null;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.sparks = s.sparks</p>
+<p class="p1"><span class="Apple-converted-space">        </span>.map((spark) =&gt; ({</p>
+<p class="p1"><span class="Apple-converted-space">          </span>...spark,</p>
+<p class="p1"><span class="Apple-converted-space">          </span>x: spark.x + spark.vx,</p>
+<p class="p1"><span class="Apple-converted-space">          </span>y: spark.y + spark.vy,</p>
+<p class="p1"><span class="Apple-converted-space">          </span>vy: spark.vy + 0.2,</p>
+<p class="p1"><span class="Apple-converted-space">          </span>life: spark.life - 1,</p>
+<p class="p1"><span class="Apple-converted-space">        </span>}))</p>
+<p class="p1"><span class="Apple-converted-space">        </span>.filter((spark) =&gt; spark.life &gt; 0);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.highScore = Math.max(s.highScore, s.score);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>setStoredHighScore(s.highScore);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (s.frame % 6 === 0 || s.gameOver || pelletResult.collected &gt; 0) syncUi();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function drawCaveBackground(s) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const gradient = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>gradient.addColorStop(0, "#00172d");</p>
+<p class="p1"><span class="Apple-converted-space">      </span>gradient.addColorStop(0.55, PRIMARY);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>gradient.addColorStop(1, "#000f1f");</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = gradient;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = "rgba(255, 203, 5, 0.08)";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>for (let i = 0; i &lt; 8; i += 1) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.arc(70 + i * 96, 82 + Math.sin((s.frame + i * 18) / 55) * 9, 20, 0, Math.PI * 2);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fill();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = "#012a4a";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>for (let i = 0; i &lt; 6; i += 1) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.moveTo(i * 145, 150);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineTo(i * 145 + 80, 85);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineTo(i * 145 + 170, 152);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.closePath();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fill();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = "rgba(255, 203, 5, 0.9)";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 3;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeRect(2, 2, CANVAS_WIDTH - 4, CANVAS_HEIGHT - 4);</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function drawJaggedRock(x, y, width, height) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.save();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = SECONDARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = PRIMARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 3;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.moveTo(x + width * 0.2, y);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineTo(x + width * 0.78, y + 8);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineTo(x + width, y + height * 0.35);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineTo(x + width * 0.86, y + height);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineTo(x + width * 0.2, y + height);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineTo(x, y + height * 0.55);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.closePath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fill();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.stroke();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = "rgba(0, 39, 76, 0.45)";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 2;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>for (let i = 0; i &lt; 3; i += 1) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>const yy = y + 16 + i * 22;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.moveTo(x + 5 + (i % 2) * 7, yy);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineTo(x + width - 6, yy + 9);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.stroke();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.restore();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function drawGround(s) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = GROUND_GRAY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillRect(0, GROUND_Y, CANVAS_WIDTH, CANVAS_HEIGHT - GROUND_Y);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const railOffset = 12;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const spacing = Math.max(24, 40 / getSpeedMultiplier(s.score));</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = TIE_COLOR;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>for (let x = -spacing; x &lt; CANVAS_WIDTH + spacing; x += spacing) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>const offsetX = x - (s.frame % spacing);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillRect(offsetX, GROUND_Y + railOffset - 4, 30, 28);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = RAIL_COLOR;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 6;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.moveTo(0, GROUND_Y + railOffset);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineTo(CANVAS_WIDTH, GROUND_Y + railOffset);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.moveTo(0, GROUND_Y + railOffset + 18);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineTo(CANVAS_WIDTH, GROUND_Y + railOffset + 18);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.stroke();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 2;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.moveTo(0, GROUND_Y + railOffset - 3);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineTo(CANVAS_WIDTH, GROUND_Y + railOffset - 3);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.moveTo(0, GROUND_Y + railOffset + 15);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineTo(CANVAS_WIDTH, GROUND_Y + railOffset + 15);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.stroke();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = PRIMARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 4;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.moveTo(0, GROUND_Y);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineTo(CANVAS_WIDTH, GROUND_Y);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.stroke();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function drawPellets(s) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.pellets.forEach((pellet) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>const size = pellet.size;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.save();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.shadowColor = PELLET_GLOW;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.shadowBlur = 8;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillStyle = PELLET_COLOR;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.strokeStyle = PELLET_DARK;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineWidth = 2;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.moveTo(pellet.x - size * 0.9, pellet.y + size * 0.2);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineTo(pellet.x - size * 0.3, pellet.y - size * 0.6);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineTo(pellet.x + size * 0.7, pellet.y - size * 0.2);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineTo(pellet.x + size * 0.9, pellet.y + size * 0.5);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineTo(pellet.x + size * 0.2, pellet.y + size * 1.1);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineTo(pellet.x - size * 0.6, pellet.y + size * 0.8);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.closePath();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fill();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.stroke();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.strokeStyle = "rgba(255,255,255,0.25)";</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineWidth = 1;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.moveTo(pellet.x - size * 0.2, pellet.y);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineTo(pellet.x + size * 0.5, pellet.y + size * 0.4);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.stroke();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.restore();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>});</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function drawSparks(s) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.sparks.forEach((spark) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>const alpha = Math.max(0, Math.min(1, spark.life / spark.maxLife));</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.save();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.globalAlpha = alpha;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.shadowColor = SPARK_COLOR;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.shadowBlur = 8;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillStyle = SPARK_COLOR;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillRect(spark.x, spark.y, spark.size, spark.size);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.restore();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>});</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function drawMagnets(s) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.magnets.forEach((m) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.save();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>const x = m.x;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>const y = m.y;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>const r = m.size;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.shadowColor = MAGNET_COLOR;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.shadowBlur = 10;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.strokeStyle = MAGNET_COLOR;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineWidth = 8;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineCap = "round";</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.moveTo(x - r, y - r * 0.3);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineTo(x - r, y + r * 0.5);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.arc(x, y + r * 0.5, r, Math.PI, 0, false);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.lineTo(x + r, y - r * 0.3);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.stroke();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillStyle = MAGNET_COLOR;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillRect(x - r - 6, y - r * 0.3 - 4, 12, 10);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillRect(x + r - 6, y - r * 0.3 - 4, 12, 10);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillStyle = "white";</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.font = "900 10px Arial";</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillText("N", x - r - 4, y - r * 0.3 + 4);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillText("S", x + r - 2, y - r * 0.3 + 4);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.restore();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>});</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function drawMagnetAura(s) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (s.magnetTimer &lt;= 0) return;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const p = s.player;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const cx = p.x + p.size / 2;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const cy = p.y + p.size / 2;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.save();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 3;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.setLineDash([8, 8]);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.arc(cx, cy, MAGNET_RADIUS, 0, Math.PI * 2);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.stroke();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.restore();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function drawObstacles(s) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>s.obstacles.forEach((o) =&gt; drawJaggedRock(o.x, o.y, o.width, o.height));</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function drawPlayer(s) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const p = s.player;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const cx = p.x + p.size / 2;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const cy = p.y + p.size / 2;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const r = p.size / 2;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.save();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.translate(cx, cy);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (!p.grounded) ctx.rotate(Math.sin(s.frame / 7) * 0.08);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.translate(-cx, -cy);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>const glow = ctx.createRadialGradient(cx, cy - r * 0.6, 2, cx, cy - r * 0.6, r * 0.72);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>glow.addColorStop(0, "rgba(255, 255, 210, 0.85)");</p>
+<p class="p1"><span class="Apple-converted-space">      </span>glow.addColorStop(1, "rgba(255, 255, 210, 0)");</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = glow;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.arc(cx, cy - r * 0.6, r * 0.72, 0, Math.PI * 2);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fill();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = SECONDARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = PRIMARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 5;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.arc(cx, cy - 3, r * 0.78, Math.PI, 0);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineTo(cx + r * 0.78, cy + 2);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineTo(cx - r * 0.78, cy + 2);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.closePath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fill();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.stroke();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = "#2b1d0e";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.arc(cx - r * 0.25, cy + r * 0.05, r * 0.25, Math.PI * 0.2, Math.PI * 1.2);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.arc(cx + r * 0.25, cy + r * 0.05, r * 0.25, Math.PI * -0.2, Math.PI * 0.8);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fill();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = "#FFD8A8";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.arc(cx, cy + r * 0.2, r * 0.45, 0, Math.PI * 2);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fill();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = PRIMARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>roundRectPath(ctx, cx - r * 0.85, cy - 1, r * 1.7, r * 0.22, 8);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fill();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = PRIMARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 3;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.moveTo(cx, cy - r * 0.72);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineTo(cx, cy - r * 0.1);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.stroke();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = "white";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = PRIMARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 4;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.arc(cx, cy - r * 0.58, r * 0.18, 0, Math.PI * 2);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fill();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.stroke();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = SECONDARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.arc(cx, cy - r * 0.58, r * 0.08, 0, Math.PI * 2);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fill();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = PRIMARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.arc(cx - r * 0.18, cy + r * 0.15, 3, 0, Math.PI * 2);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.arc(cx + r * 0.18, cy + r * 0.15, 3, 0, Math.PI * 2);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fill();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = PRIMARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 3;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.arc(cx, cy + r * 0.3, r * 0.2, 0, Math.PI);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.stroke();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = PRIMARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 4;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.beginPath();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.arc(cx, cy + r * 0.35, r * 0.5, 0.2, Math.PI - 0.2);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.stroke();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.restore();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function drawCollectedText(s) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (!s.collectedText) return;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.save();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = "white";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = PRIMARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 4;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.font = "900 24px Arial";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeText(s.collectedText.text, s.collectedText.x, s.collectedText.y);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillText(s.collectedText.text, s.collectedText.x, s.collectedText.y);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.restore();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function drawHud(s) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.save();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = "rgba(0, 20, 40, 0.78)";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = SECONDARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 2;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>roundRectPath(ctx, 16, 14, 148, 52, 14);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fill();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.stroke();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>roundRectPath(ctx, CANVAS_WIDTH - 174, 14, 158, 52, 14);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fill();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.stroke();</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (s.magnetTimer &gt; 0) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>roundRectPath(ctx, CANVAS_WIDTH / 2 - 82, 14, 164, 52, 14);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fill();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.stroke();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = SECONDARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.font = "900 16px Arial";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillText("SCORE", 32, 35);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillText("BEST", CANVAS_WIDTH - 158, 35);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = "white";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.font = "900 22px Arial";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillText(String(s.score), 34, 58);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillText(String(s.highScore), CANVAS_WIDTH - 158, 58);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (s.magnetTimer &gt; 0) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillStyle = SECONDARY;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.font = "900 14px Arial";</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.textAlign = "center";</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillText("MAGNET", CANVAS_WIDTH / 2, 34);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillStyle = "white";</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.font = "900 20px Arial";</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillText(`${Math.ceil(s.magnetTimer / 60)}s`, CANVAS_WIDTH / 2, 58);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.textAlign = "left";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.restore();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function drawMessage(s) {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (s.started &amp;&amp; !s.gameOver &amp;&amp; !s.showStartScreen) return;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.save();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = "rgba(0, 23, 45, 0.82)";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (s.gameOver) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillStyle = SECONDARY;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.textAlign = "center";</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.font = "900 44px Arial";</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillText("GAME OVER", CANVAS_WIDTH / 2, 148);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillStyle = "white";</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.font = "700 22px Arial";</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillText(`Final Score: ${s.score}`, CANVAS_WIDTH / 2, 188);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.fillText("Press Space, Arrow Up, W, click, or tap to restart", CANVAS_WIDTH / 2, 228);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>ctx.restore();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>return;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = SECONDARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.textAlign = "center";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.font = "900 56px Arial";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillText("Miner Jump", CANVAS_WIDTH / 2, 116);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = "white";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.font = "800 24px Arial";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillText("Jump over rocks. Collect pellets. Grab magnets.", CANVAS_WIDTH / 2, 158);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = "rgba(255, 203, 5, 0.16)";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>roundRectPath(ctx, CANVAS_WIDTH / 2 - 215, 184, 430, 105, 18);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fill();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.strokeStyle = SECONDARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.lineWidth = 2;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.stroke();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = "white";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.font = "700 19px Arial";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillText("Controls: Space / Arrow Up / W / Click / Tap", CANVAS_WIDTH / 2, 220);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillText(`Pellets: +${PELLET_POINTS} points`, CANVAS_WIDTH / 2, 250);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillText("Red magnets pull in nearby pellets", CANVAS_WIDTH / 2, 280);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillText(`Sound: ${soundEnabledRef.current ? "ON" : "OFF"}`, CANVAS_WIDTH / 2, 306);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillStyle = SECONDARY;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.font = "900 26px Arial";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.fillText("PRESS JUMP TO START", CANVAS_WIDTH / 2, 335);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>ctx.restore();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function draw() {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const s = stateRef.current;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>drawCaveBackground(s);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>drawGround(s);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>drawObstacles(s);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>drawPellets(s);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>drawSparks(s);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>drawMagnets(s);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>drawMagnetAura(s);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>drawPlayer(s);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>drawCollectedText(s);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>drawHud(s);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>drawMessage(s);</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>function loop() {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>update();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>draw();</p>
+<p class="p1"><span class="Apple-converted-space">      </span>animationRef.current = requestAnimationFrame(loop);</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>loop();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>return () =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (animationRef.current) cancelAnimationFrame(animationRef.current);</p>
+<p class="p1"><span class="Apple-converted-space">    </span>};</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}, [playSound, syncUi]);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>return (</p>
+<p class="p1"><span class="Apple-converted-space">    </span>&lt;main className="min-h-screen bg-[#00274C] flex items-center justify-center p-4"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>&lt;section className="w-full max-w-5xl"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>&lt;canvas</p>
+<p class="p1"><span class="Apple-converted-space">          </span>ref={canvasRef}</p>
+<p class="p1"><span class="Apple-converted-space">          </span>width={CANVAS_WIDTH}</p>
+<p class="p1"><span class="Apple-converted-space">          </span>height={CANVAS_HEIGHT}</p>
+<p class="p1"><span class="Apple-converted-space">          </span>onPointerDown={jump}</p>
+<p class="p1"><span class="Apple-converted-space">          </span>className="block w-full rounded-2xl shadow-2xl"</p>
+<p class="p1"><span class="Apple-converted-space">          </span>style={{ border: "4px solid #FFCB05", background: PRIMARY }}</p>
+<p class="p1"><span class="Apple-converted-space">          </span>aria-label="Miner jumping game"</p>
+<p class="p1"><span class="Apple-converted-space">        </span>/&gt;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">        </span>{!uiState.started &amp;&amp; (</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;div className="mt-4 flex justify-center"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;button</p>
+<p class="p1"><span class="Apple-converted-space">              </span>type="button"</p>
+<p class="p1"><span class="Apple-converted-space">              </span>onClick={toggleSound}</p>
+<p class="p1"><span class="Apple-converted-space">              </span>className="rounded-full border-2 border-[#FFCB05] bg-[#00274C] px-5 py-2 font-black text-[#FFCB05] shadow-lg transition hover:scale-105 active:scale-95"</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>Sound: {soundEnabled ? "ON" : "OFF"}</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>)}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">        </span>&lt;div className="mt-3 text-center font-bold text-[#FFCB05]"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">          </span>Press Space, Arrow Up, W, click, or tap to jump. Collect pellets for +{PELLET_POINTS}. Red magnets pull in nearby pellets. Score: {uiState.score} | Best: {uiState.highScore}</p>
+<p class="p1"><span class="Apple-converted-space">        </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>&lt;/section&gt;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>&lt;/main&gt;</p>
+<p class="p1"><span class="Apple-converted-space">  </span>);</p>
+<p class="p1">}</p>
+</body>
+</html>
